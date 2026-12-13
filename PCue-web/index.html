@@ -3,22 +3,97 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PCue — 피큐</title>
-  <meta name="description" content="피큐(PCue). 현장용 음원·영상 재생기. 주 모니터에서 조작하고, 선택한 디스플레이로 영상을 보냅니다.">
+  <title>피큐(PCue) — 행사·공연용 무료 음원·영상 큐 재생기 (Windows)</title>
+  <meta name="description" content="피큐(PCue)는 행사·공연 현장을 위한 무료 Windows 큐 재생기입니다. 관제 창은 주 모니터에 두고 영상만 고른 디스플레이로 내보내며, 페이드·구간 자르기·예약 재생·단축키를 지원합니다.">
+  <link rel="canonical" href="https://yesung-dev.github.io/PCue/">
+  <meta name="theme-color" content="#0b0e13">
+  <meta name="color-scheme" content="dark">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="피큐 PCue">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:url" content="https://yesung-dev.github.io/PCue/">
+  <meta property="og:title" content="피큐(PCue) — 행사·공연용 음원·영상 큐 재생기">
+  <meta property="og:description" content="관제 창은 주 모니터에, 영상은 고른 디스플레이로. 페이드·구간 자르기·예약 재생을 지원하는 무료 Windows 프로그램.">
+  <meta property="og:image" content="https://yesung-dev.github.io/PCue/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="피큐 관제 창: 재생 목록, 큐 설정, 재생 컨트롤">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="피큐(PCue) — 행사·공연용 음원·영상 큐 재생기">
+  <meta name="twitter:description" content="관제 창은 주 모니터에, 영상은 고른 디스플레이로. 무료 Windows 프로그램.">
+  <meta name="twitter:image" content="https://yesung-dev.github.io/PCue/assets/og.png">
+
   <link rel="icon" href="assets/favicon.ico">
   <link rel="apple-touch-icon" href="assets/logo.png">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css">
+  <link rel="stylesheet" href="styles.css?v=4">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "PCue",
+    "alternateName": "피큐",
+    "description": "행사·공연 현장을 위한 무료 Windows 음원·영상 큐 재생기. 관제 창과 영상 출력 화면을 분리하고 페이드, 구간 자르기, 예약 재생, 단축키를 지원합니다.",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Windows 10, Windows 11",
+    "inLanguage": "ko",
+    "url": "https://yesung-dev.github.io/PCue/",
+    "downloadUrl": "https://github.com/yesung-dev/PCue/releases",
+    "image": "https://yesung-dev.github.io/PCue/assets/logo.png",
+    "screenshot": "https://yesung-dev.github.io/PCue/assets/app.png",
+    "license": "https://opensource.org/licenses/MIT",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
+    "author": { "@type": "Person", "name": "Yesung Cha", "url": "https://github.com/yesung-dev" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "설치할 때 'Windows의 PC 보호' 경고가 떠요.",
+        "acceptedAnswer": { "@type": "Answer", "text": "개인이 만든 무료 프로그램이라 코드 서명 인증서가 없어서 뜨는 경고입니다. '추가 정보'를 누른 뒤 '실행'을 누르면 설치됩니다. 소스 코드는 GitHub에 모두 공개되어 있습니다." }
+      },
+      {
+        "@type": "Question",
+        "name": "어떤 파일을 재생할 수 있나요?",
+        "acceptedAnswer": { "@type": "Answer", "text": "영상은 mp4, mov, mkv, avi, wmv, webm, m4v, 음원은 mp3, wav, flac, m4a, aac, ogg, wma를 재생할 수 있습니다." }
+      },
+      {
+        "@type": "Question",
+        "name": "인터넷이 없어도 쓸 수 있나요?",
+        "acceptedAnswer": { "@type": "Answer", "text": "네. 재생에는 인터넷이 필요 없습니다. 앱을 켤 때 새 버전이 있는지 확인할 때만 인터넷을 씁니다." }
+      },
+      {
+        "@type": "Question",
+        "name": "무료인가요?",
+        "acceptedAnswer": { "@type": "Answer", "text": "네. 누구나 무료로 쓸 수 있고, 소스 코드는 MIT 라이선스로 공개되어 있습니다." }
+      },
+      {
+        "@type": "Question",
+        "name": "Mac에서도 쓸 수 있나요?",
+        "acceptedAnswer": { "@type": "Answer", "text": "지금은 Windows 10/11 64비트만 지원합니다." }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header class="chrome">
-    <a class="brand" href="./">
+    <a class="brand" href="./" aria-label="피큐 PCue 홈">
       <img src="assets/logo.png" width="22" height="22" alt="">
       <span>PCue</span>
       <span class="brand-ko">피큐</span>
     </a>
-    <nav>
-      <a href="#download">다운로드</a>
+    <nav aria-label="주요 메뉴">
+      <a href="#features">기능</a>
+      <a href="#install">설치</a>
+      <a href="#faq">자주 묻는 질문</a>
       <a href="https://github.com/yesung-dev/PCue">GitHub</a>
     </nav>
   </header>
@@ -26,53 +101,111 @@
   <main>
     <section class="hero" id="download">
       <img class="hero-banner" src="assets/banner.png?v=3" alt="PCue" width="280" height="98">
-      <p class="hero-ko">피큐</p>
-      <p class="tagline">현장용 음원·영상 재생기</p>
+      <h1>행사 현장을 위한<br>음원·영상 큐 재생기</h1>
       <p class="lede">
-        관제 창은 주 모니터에 두고, 영상만 선택한 디스플레이로 보냅니다.
+        피큐는 관제 창은 주 모니터에 두고, 영상만 고른 디스플레이로 내보내는 무료 Windows 프로그램입니다.
       </p>
       <div class="actions">
-        <a class="btn-primary" id="download-btn" href="https://github.com/yesung-dev/PCue/releases">
-          PCue 받기
-        </a>
-        <a class="btn-ghost" href="https://github.com/yesung-dev/PCue/releases">릴리스</a>
+        <a class="btn-primary" id="download-btn" href="https://github.com/yesung-dev/PCue/releases">PCue 받기</a>
+        <a class="btn-ghost" href="#install">설치 방법</a>
       </div>
-      <p class="hint" id="version">Windows 10/11 x64</p>
+      <p class="hint" id="version">Windows 10/11 · 64비트 · 무료</p>
     </section>
 
-    <section class="features">
-      <div class="feature">
-        <h2>재생 목록</h2>
-        <p>파일 추가·드래그 앤 드롭, 번호·길이 표시, 끌어서 순서 변경, Delete로 제거. 자동 다음 재생으로 큐를 이어갑니다.</p>
-      </div>
-      <div class="feature">
-        <h2>디스플레이 분리</h2>
-        <p>출력 모니터를 고른 뒤 영상 출력을 켜면 그 화면만 전체화면으로 나갑니다. 관제 창에는 영상이 뜨지 않습니다.</p>
-      </div>
-      <div class="feature">
-        <h2>조작</h2>
-        <p>재생·일시정지·시크·볼륨. ←/→ 시크, Shift+←/→ 이전·다음, Esc로 출력 끄기.</p>
+    <figure class="shot">
+      <img src="assets/app.png" width="1369" height="906" alt="피큐 관제 창. 왼쪽은 번호와 길이가 붙은 재생 목록, 오른쪽은 선택한 큐의 페이드·예약 설정, 아래는 재생 위치와 재생 버튼.">
+    </figure>
+
+    <section class="features" id="features" aria-labelledby="features-title">
+      <h2 class="section-title" id="features-title">현장에서 필요한 것만</h2>
+      <div class="feature-grid">
+        <article class="feature">
+          <h3>관제 창과 출력 화면 분리</h3>
+          <p>영상은 고른 모니터에만 전체 화면으로 나가고, 관제 창에는 뜨지 않습니다. 출력을 켜고 끌 때도 애니메이션 없이 바로 바뀝니다.</p>
+        </article>
+        <article class="feature">
+          <h3>큐마다 따로 설정</h3>
+          <p>시작·종료 지점, 소리 페이드 인·아웃, 끝난 뒤 동작(다음 큐 · 정지 · 마지막 장면에서 멈춤 · 반복)을 큐마다 정합니다.</p>
+        </article>
+        <article class="feature">
+          <h3>예약 재생</h3>
+          <p>“10분 후”나 “19:30” 같은 시각에 맞춰 큐를 자동으로 재생합니다. 카운트다운이 보이고, 예약 중에는 PC가 절전 모드로 들어가지 않습니다.</p>
+        </article>
+        <article class="feature">
+          <h3>자연스러운 페이드 정지</h3>
+          <p>1~10초 동안 소리를 줄이며 멈춥니다. 급하면 한 번 더 눌러 바로 정지할 수 있습니다.</p>
+        </article>
+        <article class="feature">
+          <h3>끊기지 않는 재생</h3>
+          <p>검증된 재생 엔진 mpv로 대부분의 영상·음원 형식을 재생합니다. 엔진이 멈추면 스스로 다시 켜고, 하던 큐를 선택해 둡니다.</p>
+        </article>
+        <article class="feature">
+          <h3>키보드로 진행</h3>
+          <p><kbd>Enter</kbd> 재생 · <kbd>Space</kbd> 일시정지 · <kbd>F</kbd> 페이드 정지 · <kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> 이전·다음 · <kbd>Esc</kbd> 출력 끄기. 전체 목록은 앱에서 <kbd>F1</kbd>.</p>
+        </article>
       </div>
     </section>
 
-    <section class="note">
-      <h2>설치</h2>
-      <p id="install-copy">설치 파일로 피큐를 설치합니다. 재생 엔진(mpv)이 포함되어 별도 설치는 필요 없고, 새 버전이 나오면 앱을 켤 때 업데이트를 안내합니다.</p>
+    <section class="install" id="install" aria-labelledby="install-title">
+      <h2 class="section-title" id="install-title">설치</h2>
+      <ol class="steps">
+        <li>
+          <strong>설치 파일 받기</strong>
+          <span>위의 <a href="#download">PCue 받기</a>를 눌러 설치 파일을 내려받아 실행합니다. 재생 엔진이 포함되어 있어 따로 설치할 것은 없습니다.</span>
+        </li>
+        <li>
+          <strong>“Windows의 PC 보호” 창이 뜨면</strong>
+          <span><em>추가 정보</em>를 누른 뒤 <em>실행</em>을 누르세요. 개인이 만든 무료 프로그램이라 코드 서명 인증서가 없어서 뜨는 경고입니다. 소스 코드는 <a href="https://github.com/yesung-dev/PCue">GitHub</a>에 모두 공개되어 있습니다.</span>
+        </li>
+        <li>
+          <strong>업데이트는 자동 안내</strong>
+          <span>새 버전이 나오면 앱을 켤 때 알려 줍니다. 버튼 한 번으로 설치되고 다시 켜집니다.</span>
+        </li>
+      </ol>
+      <div class="callout">
+        <strong>예전 버전(v0.2 이하)을 쓰고 있다면</strong>
+        <p>예전 버전은 새 버전으로 자동 업데이트되지 않습니다. <em>설정 → 앱</em>에서 예전 PCue를 먼저 제거한 뒤 새 설치 파일로 설치해 주세요. 두 버전이 같은 폴더를 쓰기 때문에, 새 버전을 먼저 설치하고 예전 버전을 지우면 새 버전도 함께 지워질 수 있습니다.</p>
+      </div>
+    </section>
+
+    <section class="faq" id="faq" aria-labelledby="faq-title">
+      <h2 class="section-title" id="faq-title">자주 묻는 질문</h2>
+      <details>
+        <summary>어떤 파일을 재생할 수 있나요?</summary>
+        <p>영상은 mp4, mov, mkv, avi, wmv, webm, m4v, 음원은 mp3, wav, flac, m4a, aac, ogg, wma를 재생할 수 있습니다. 파일이나 폴더를 재생 목록에 끌어다 놓으면 됩니다.</p>
+      </details>
+      <details>
+        <summary>인터넷이 없어도 쓸 수 있나요?</summary>
+        <p>네. 재생에는 인터넷이 필요 없습니다. 앱을 켤 때 새 버전이 있는지 확인할 때만 인터넷을 씁니다.</p>
+      </details>
+      <details>
+        <summary>모니터가 하나뿐이어도 되나요?</summary>
+        <p>네. 다만 영상 출력을 켜면 그 모니터를 영상이 덮습니다. 보통은 관제용 노트북에 프로젝터나 TV를 연결해 보조 모니터로 출력합니다.</p>
+      </details>
+      <details>
+        <summary>무료인가요?</summary>
+        <p>네. 누구나 무료로 쓸 수 있고, 소스 코드는 MIT 라이선스로 공개되어 있습니다.</p>
+      </details>
+      <details>
+        <summary>Mac에서도 쓸 수 있나요?</summary>
+        <p>지금은 Windows 10/11 64비트만 지원합니다.</p>
+      </details>
     </section>
   </main>
 
   <footer>
-    <span>PCue</span>
-    <span class="sep">·</span>
-    <span>피큐</span>
+    <span>PCue · 피큐</span>
     <span class="sep">·</span>
     <a href="https://github.com/yesung-dev/PCue">소스 코드</a>
+    <span class="sep">·</span>
+    <a href="https://github.com/yesung-dev/PCue/releases">릴리스 노트</a>
+    <span class="sep">·</span>
+    <span>MIT License</span>
   </footer>
 
   <script>
     var btn = document.getElementById("download-btn");
     var ver = document.getElementById("version");
-    var install = document.getElementById("install-copy");
     var base = "https://github.com/yesung-dev/PCue/releases/latest/download/";
 
     function showLegacy(cfg) {
@@ -82,8 +215,7 @@
           var asset = cfg.legacyAsset || "PCue-Setup.exe";
           btn.href = base + asset;
           btn.textContent = asset + " 받기";
-          install.innerHTML = "<strong>" + asset + "</strong>로 피큐를 설치합니다. 바탕화면 바로가기와 설치 후 실행 여부를 고를 수 있습니다. LibVLC가 포함되어 별도 런타임 설치는 필요 없습니다.";
-          if (data && data.tag_name) ver.textContent = "Windows 10/11 x64 · " + data.tag_name;
+          if (data && data.tag_name) ver.textContent = "Windows 10/11 · 64비트 · 무료 · " + data.tag_name;
         });
     }
 
@@ -94,7 +226,6 @@
       return fetch("https://api.github.com/repos/yesung-dev/PCue/releases?per_page=30")
         .then(function (r) { return r.ok ? r.json() : []; })
         .then(function (list) {
-          install.innerHTML = "설치 파일로 피큐를 설치합니다. 재생 엔진(mpv)이 포함되어 별도 설치는 필요 없고, 새 버전이 나오면 앱을 켤 때 업데이트를 안내합니다.";
           for (var i = 0; i < list.length; i++) {
             var rel = list[i];
             if (rel.draft || rel.prerelease) continue;
@@ -103,13 +234,11 @@
               if (a.name.slice(-suffix.length) === suffix) {
                 btn.href = a.browser_download_url;
                 btn.textContent = "PCue " + rel.tag_name + " 받기";
-                ver.textContent = "Windows 10/11 x64 · " + rel.tag_name;
+                ver.textContent = "Windows 10/11 · 64비트 · 무료 · " + rel.tag_name;
                 return;
               }
             }
           }
-          btn.href = "https://github.com/yesung-dev/PCue/releases";
-          btn.textContent = "릴리스에서 받기";
         });
     }
 
