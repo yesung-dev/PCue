@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PCue",
+  "version": "1.0.0",
+  "identifier": "dev.yesung.pcue",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "PCue — 피큐",
+        "width": 1120,
+        "height": 720,
+        "minWidth": 900,
+        "minHeight": 520,
+        "decorations": false,
+        "shadow": true,
+        "center": true,
+        "backgroundColor": "#0B0E13"
+      }
+    ],
+    "security": {
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["**"]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUyMDY4NTQ4NjA3MTg0RUIKUldUcmhIRmdTSVVHNHM2WHJEazlwRy9RNDZEU3ZBZTVpV0x4b2dtMTBISWZBb0tFRTc1ZVViemoK",
+      "endpoints": ["https://github.com/yesung-dev/PCue/releases/download/updater/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "sidecars/*": "sidecars/"
+    }
+  }
+}

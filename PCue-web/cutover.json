@@ -1,0 +1,6 @@
+{
+  "track": "next",
+  "legacyAsset": "PCue-Setup.exe",
+  "nextAssetSuffix": "_x64-setup.exe",
+  "note": "Keep in sync with docs/cutover.flag. The next installer name carries the version, so the page picks it from the newest non-prerelease release that has an asset ending in nextAssetSuffix."
+}

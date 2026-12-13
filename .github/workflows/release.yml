@@ -1,9 +1,14 @@
 name: Release
 
+# Until cutover (docs/cutover.flag = legacy): v* builds legacy WPF.
+# After cutover: point this workflow at apps/desktop (see docs/CUTOVER.md).
+# Always: legacy-v* → WPF; desktop-v* → see desktop-release.yml
+
 on:
   push:
     tags:
       - "v*"
+      - "legacy-v*"
 
 permissions:
   contents: write
@@ -14,20 +19,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Skip when cutover already on next for plain v*
+        id: skip
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $flag = "legacy"
+          if (Test-Path docs/cutover.flag) { $flag = (Get-Content docs/cutover.flag -Raw).Trim() }
+          $isLegacyTag = $tag.StartsWith("legacy-v")
+          $skip = (-not $isLegacyTag) -and ($flag -eq "next")
+          if ($skip) {
+            "skip=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            Write-Host "cutover.flag=next — WPF release skipped for $tag"
+          } else {
+            "skip=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
       - uses: actions/setup-dotnet@v4
+        if: steps.skip.outputs.skip != 'true'
         with:
           dotnet-version: "10.0.x"
 
       - name: Read version from tag
+        if: steps.skip.outputs.skip != 'true'
         id: ver
         shell: pwsh
         run: |
-          $v = "${{ github.ref_name }}".TrimStart("v")
+          $raw = "${{ github.ref_name }}"
+          $v = $raw -replace '^legacy-v','' -replace '^v',''
           "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Publish
+        if: steps.skip.outputs.skip != 'true'
         run: >
-          dotnet publish PCue/PCue.csproj
+          dotnet publish legacy/wpf/PCue/PCue.csproj
           -c Release
           --self-contained
           -r win-x64
@@ -35,9 +60,11 @@ jobs:
           -p:Version=${{ steps.ver.outputs.version }}
 
       - name: Install vpk
+        if: steps.skip.outputs.skip != 'true'
         run: dotnet tool install -g vpk --version 1.2.0
 
       - name: Download previous Velopack release
+        if: steps.skip.outputs.skip != 'true'
         continue-on-error: true
         run: >
           vpk download github
@@ -45,23 +72,26 @@ jobs:
           --token ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pack
+        if: steps.skip.outputs.skip != 'true'
         run: >
           vpk pack -u PCue -v ${{ steps.ver.outputs.version }} -p publish
           --mainExe PCue.exe --packTitle PCue --packAuthors "Yesung Cha"
-          --icon PCue/Assets/Images/favicon.ico
+          --icon legacy/wpf/PCue/Assets/Images/favicon.ico
           --shortcuts StartMenuRoot
 
       - name: Build option installer
+        if: steps.skip.outputs.skip != 'true'
         shell: pwsh
         run: |
           $velo = Get-ChildItem Releases -Filter "*-win-Setup.exe" | Select-Object -First 1
           if (-not $velo) { throw "Velopack Setup.exe not found in Releases/" }
-          New-Item -ItemType Directory -Force -Path PCue.Installer/embedded | Out-Null
-          Copy-Item $velo.FullName PCue.Installer/embedded/VelopackSetup.exe -Force
-          dotnet publish PCue.Installer/PCue.Installer.csproj -c Release --self-contained -r win-x64 -o installer-out -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }}
+          New-Item -ItemType Directory -Force -Path legacy/wpf/PCue.Installer/embedded | Out-Null
+          Copy-Item $velo.FullName legacy/wpf/PCue.Installer/embedded/VelopackSetup.exe -Force
+          dotnet publish legacy/wpf/PCue.Installer/PCue.Installer.csproj -c Release --self-contained -r win-x64 -o installer-out -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }}
           if (-not (Test-Path installer-out/PCue-Setup.exe)) { throw "installer-out/PCue-Setup.exe was not produced" }
 
       - name: Upload Velopack assets
+        if: steps.skip.outputs.skip != 'true'
         run: >
           vpk upload github
           --repoUrl https://github.com/yesung-dev/PCue
@@ -71,6 +101,7 @@ jobs:
           --tag ${{ github.ref_name }}
 
       - name: Upload PCue-Setup.exe
+        if: steps.skip.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ github.ref_name }}" installer-out/PCue-Setup.exe --clobber --repo yesung-dev/PCue

@@ -1,0 +1,131 @@
+name: Desktop (Tauri) Release
+
+on:
+  push:
+    tags:
+      - "desktop-v*"
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+      version: ${{ steps.gate.outputs.version }}
+      prerelease: ${{ steps.gate.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cutover / tag gate
+        id: gate
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          FLAG=legacy
+          if [ -f docs/cutover.flag ]; then FLAG=$(tr -d '[:space:]' < docs/cutover.flag); fi
+          RUN=false
+          PRERELEASE=false
+          # Always build desktop-v* (as a prerelease); plain v* only after cutover.
+          if [[ "$TAG" == desktop-v* ]]; then RUN=true; PRERELEASE=true; fi
+          if [[ "$TAG" == v* && "$TAG" != legacy-v* && "$FLAG" == next ]]; then RUN=true; fi
+          VERSION="${TAG#desktop-v}"
+          VERSION="${VERSION#v}"
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "flag=$FLAG tag=$TAG run=$RUN version=$VERSION prerelease=$PRERELEASE"
+
+  desktop:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            args: ""
+          # Phase 4 — enabled when macOS secrets / runners are ready
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            args: "--target aarch64-apple-darwin"
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install frontend deps
+        run: npm ci
+
+      - name: Fetch bundled mpv (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./apps/desktop/scripts/fetch-mpv.ps1
+
+      - name: Set app version from tag
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "apps/desktop/src-tauri/tauri.conf.json";
+            const c = JSON.parse(fs.readFileSync(p, "utf8"));
+            c.version = process.argv[1];
+            fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+          ' "${{ needs.gate.outputs.version }}"
+
+      # Builds, signs the updater bundles, creates/updates the GitHub Release for this tag
+      # and merges this platform into the release's latest.json.
+      - name: Build and publish
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Optional Apple signing (Phase 4)
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: npm run tauri
+          args: ${{ matrix.args }}
+          tagName: ${{ github.ref_name }}
+          releaseName: PCue ${{ needs.gate.outputs.version }}
+          prerelease: ${{ needs.gate.outputs.prerelease == 'true' }}
+          includeUpdaterJson: true
+
+  # The app reads latest.json from the fixed `updater` release rather than releases/latest,
+  # because legacy WPF releases share this repository and would otherwise become "latest".
+  updater-feed:
+    needs: [gate, desktop]
+    if: needs.gate.outputs.run == 'true' && needs.desktop.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Publish latest.json to the updater release
+        shell: bash
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$REPO" --pattern latest.json --dir feed
+          if ! gh release view updater --repo "$REPO" > /dev/null 2>&1; then
+            gh release create updater --repo "$REPO" --prerelease --title "PCue updater feed" \
+              --notes "앱 자동 업데이트가 읽는 latest.json 보관용입니다. 지우지 마세요."
+          fi
+          gh release upload updater feed/latest.json --repo "$REPO" --clobber

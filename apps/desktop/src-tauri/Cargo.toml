@@ -1,0 +1,32 @@
+[package]
+name = "pcue"
+version = "1.0.0"
+description = "PCue — field cue player"
+authors = ["Yesung Cha"]
+edition = "2021"
+
+[lib]
+name = "pcue_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+pcue-engine = { path = "../../engine" }
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_Power"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

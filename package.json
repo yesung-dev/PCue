@@ -1,0 +1,13 @@
+{
+  "name": "pcue",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "desktop:dev": "npm run tauri --workspace desktop -- dev",
+    "desktop:build": "npm run tauri --workspace desktop -- build",
+    "legacy:run": "dotnet run --project legacy/wpf/PCue/PCue.csproj"
+  }
+}

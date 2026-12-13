@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "PCue-web/**"
+      - "docs/cutover.flag"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 

@@ -212,6 +212,18 @@ publish/
 # Velopack packages
 Releases/
 PCue.Installer/embedded/
+legacy/wpf/PCue.Installer/embedded/
+
+# Node / Tauri / Rust
+**/node_modules/
+**/dist/
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/icons/android/
+apps/desktop/src-tauri/icons/ios/
+apps/desktop/src-tauri/sidecars/*
+!apps/desktop/src-tauri/sidecars/.gitkeep
+apps/engine/target/
 
 # Publish Web Output
 *.[Pp]ublish.xml
@@ -234,6 +246,9 @@ PublishScripts/
 **/[Pp]ackages/*
 # except build/, which is used as an MSBuild target.
 !**/[Pp]ackages/build/
+# Monorepo shared TS packages (not NuGet)
+!packages/
+!packages/**/
 # Uncomment if necessary however generally it will be regenerated when needed
 #!**/[Pp]ackages/repositories.config
 # NuGet v3's project.json files produces more ignorable files
