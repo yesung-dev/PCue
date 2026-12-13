@@ -1,6 +1,6 @@
 [package]
 name = "pcue"
-version = "1.0.0"
+version = "1.0.1"
 description = "PCue — field cue player"
 authors = ["Yesung Cha"]
 edition = "2021"
