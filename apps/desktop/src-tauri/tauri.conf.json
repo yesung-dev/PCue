@@ -54,6 +54,11 @@
     ],
     "resources": {
       "sidecars/*": "sidecars/"
+    },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico"
+      }
     }
   }
 }
