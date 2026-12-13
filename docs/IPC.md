@@ -66,4 +66,4 @@ type DisplayInfo = { id: string; label: string; isPrimary: boolean; bounds: Rect
 listDisplays(): Promise<DisplayInfo[]>   // Tauri monitor enumeration, physical px
 ```
 
-macOS (Phase 4): same interface; bounds come from the same Tauri monitor API.
+macOS (on hold): would use the same interface; bounds come from the same Tauri monitor API.

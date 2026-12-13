@@ -98,7 +98,7 @@ jobs:
   # because legacy WPF releases share this repository and would otherwise become "latest".
   updater-feed:
     needs: [gate, desktop]
-    if: needs.gate.outputs.run == 'true' && needs.desktop.result == 'success'
+    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.prerelease != 'true' && needs.desktop.result == 'success'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

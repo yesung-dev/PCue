@@ -8,7 +8,7 @@
 - `desktop-v*` → 같은 워크플로, 프리릴리스 (시험용)
 - `legacy-v*` → `.github/workflows/release.yml` (WPF + Velopack + PCue-Setup.exe, 핫픽스용)
 - PCue-web 다운로드 버튼은 가장 최신 정식 릴리스의 `*_x64-setup.exe`
-- 레거시(Velopack) 설치본은 신규 앱으로 자동 업데이트되지 않는다. 새 설치 파일을 받아 설치해야 한다.
+- 레거시(Velopack) 설치본은 신규 앱으로 자동 업데이트되지 않는다. 새 설치 파일을 실행하면 같은 "PCue" 설치 항목을 감지해 레거시 제거 후 설치를 제안하고, 그대로 진행하면 된다 (v0.2.1 → v1.0.0으로 확인).
 
 ## 전환 전 (참고)
 

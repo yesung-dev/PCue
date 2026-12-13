@@ -7,7 +7,7 @@
 | 트랙 | 위치 | 기술 | 용도 |
 |------|------|------|------|
 | **본선** | `apps/desktop` | Tauri 2 + React + mpv IPC | `v*` 정식 릴리스 (v1.0.0부터) |
-| **행사 백업** | `legacy/wpf` | WPF + LibVLCSharp + Velopack | `legacy-v*` 핫픽스 (마지막 v0.2.1) |
+| **이전 앱 (보관)** | `legacy/wpf` | WPF + LibVLCSharp + Velopack | `legacy-v*` 핫픽스용 (마지막 v0.2.1) |
 
 상세: [`docs/NEXT_STACK.md`](docs/NEXT_STACK.md) · IPC [`docs/IPC.md`](docs/IPC.md) · 패리티 [`docs/PARITY.md`](docs/PARITY.md) · 전환 [`docs/CUTOVER.md`](docs/CUTOVER.md)
 
@@ -26,7 +26,7 @@
 - 재생·일시정지·정지·이전·다음·시크·볼륨·음소거
 - 페이드 정지 · 인/아웃 · 페이드 인/아웃 · 끝난 뒤 동작 · 예약 재생
 - 재생 엔진이 죽으면 자동 재시작
-- 설치본에서 GitHub Releases 기반 업데이트 (신규: Tauri updater / legacy: Velopack)
+- 켤 때 새 버전 안내 → 한 번에 내려받아 설치·재시작 (Tauri updater + GitHub Releases)
 
 ## 단축키
 

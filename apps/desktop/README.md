@@ -10,7 +10,7 @@ mpv lookup order: `PCUE_MPV`, bundled `sidecars/mpv.exe`, `src-tauri/sidecars` (
 
 ## Releases and auto-update
 
-Push a `desktop-v1.2.3` tag (or `v1.2.3` after cutover). `.github/workflows/desktop-release.yml` sets the app version from the tag, builds, signs the updater bundle, publishes a GitHub Release, and copies its `latest.json` to the fixed `updater` release, which the app checks on startup (`plugins.updater.endpoints` in `tauri.conf.json`). Dev builds skip the check.
+Push a `v1.2.3` tag (`desktop-v1.2.3` makes a prerelease that the updater feed ignores). `.github/workflows/desktop-release.yml` sets the app version from the tag, builds, signs the updater bundle, publishes a GitHub Release, and copies its `latest.json` to the fixed `updater` release, which the app checks on startup (`plugins.updater.endpoints` in `tauri.conf.json`). Dev builds skip the check.
 
 Required repository secrets (Settings → Secrets and variables → Actions):
 

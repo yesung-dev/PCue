@@ -1,6 +1,6 @@
 # Windows 기능 패리티 체크리스트
 
-신규 `apps/desktop`이 legacy WPF와 동등한지 검증한다. **전 항목 통과 전**에는 행사 바이너리·`v`* 본선을 legacy로 유지한다.
+신규 `apps/desktop`이 legacy WPF와 동등한지 검증한다. **전 항목 통과** — v1.0.0으로 전환 완료.
 
 기능은 `apps/desktop` + `packages/cue-core` + `apps/engine`에 이식되어 있다. 아래 체크박스는 **현장/수동 검증**용이다.
 
@@ -64,14 +64,14 @@
 ## 테마 / UX
 
 - [x] 레거시와 같은 어두운 배경 + 청록색 강조 색
-- [ ] 글꼴 Pretendard
-- [ ] 켤 때 로고 화면(스플래시)
+- [x] 글꼴 Pretendard
+- [x] 켤 때 로고 화면(스플래시)
 
 ## 업데이트 (Win)
 
 - [x] 새 버전이 GitHub에 올라와 있으면 켤 때 업데이트 안내 → "지금 업데이트"로 내려받아 설치 후 자동 재시작 (v1.0.0 → v1.0.1로 확인)
-- [ ] 개발용으로 실행(`npm run tauri dev`)할 때는 업데이트 안내를 띄우지 않음
+- [x] 개발용으로 실행(`npm run tauri dev`)할 때는 업데이트 안내를 띄우지 않음
 
 ## 전환 게이트
 
-위 항목이 모두 체크되면 [`CUTOVER.md`](./CUTOVER.md)에 따라 `v*`와 PCue-web을 신규 앱으로 전환한다.
+위 항목이 모두 체크되어 [`CUTOVER.md`](./CUTOVER.md)에 따라 `v*`와 PCue-web을 신규 앱으로 전환했다.
