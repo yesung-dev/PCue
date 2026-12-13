@@ -1,0 +1,49 @@
+name: Desktop (Tauri) CI
+
+# Builds the app on main so broken builds show up before tagging, and saves the Rust
+# build cache that release tag runs restore (tag runs can only read caches from main).
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "package-lock.json"
+      - ".github/workflows/desktop-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          shared-key: desktop-windows-latest
+
+      - name: Install frontend deps
+        run: npm ci
+
+      - name: Fetch bundled mpv
+        shell: pwsh
+        run: ./apps/desktop/scripts/fetch-mpv.ps1
+
+      - name: Build (no installer)
+        working-directory: apps/desktop
+        run: npm run tauri build -- --no-bundle

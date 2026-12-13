@@ -25,8 +25,7 @@ tauri-plugin-updater = "2"
 windows-sys = { version = "0.59", features = ["Win32_System_Power"] }
 
 [profile.release]
-codegen-units = 1
-lto = true
+lto = "thin"
 opt-level = 3
 panic = "abort"
 strip = true
