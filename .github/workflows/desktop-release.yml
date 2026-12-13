@@ -41,19 +41,7 @@ jobs:
   desktop:
     needs: gate
     if: needs.gate.outputs.run == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            args: ""
-          # Phase 4 — enabled when macOS secrets / runners are ready
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            args: "--target aarch64-apple-darwin"
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -64,21 +52,18 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
 
       # Tag runs can only restore caches saved on main (by desktop-ci.yml), so they don't save their own.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri -> target
-          shared-key: desktop-${{ matrix.os }}
+          shared-key: desktop-windows-latest
           save-if: false
 
       - name: Install frontend deps
         run: npm ci
 
-      - name: Fetch bundled mpv (Windows)
-        if: runner.os == 'Windows'
+      - name: Fetch bundled mpv
         shell: pwsh
         run: ./apps/desktop/scripts/fetch-mpv.ps1
 
@@ -94,24 +79,16 @@ jobs:
           ' "${{ needs.gate.outputs.version }}"
 
       # Builds, signs the updater bundles, creates/updates the GitHub Release for this tag
-      # and merges this platform into the release's latest.json.
+      # and adds latest.json to the release.
       - name: Build and publish
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # Optional Apple signing (Phase 4)
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           projectPath: apps/desktop
           tauriScript: npm run tauri
-          args: ${{ matrix.args }}
           tagName: ${{ github.ref_name }}
           releaseName: PCue ${{ needs.gate.outputs.version }}
           prerelease: ${{ needs.gate.outputs.prerelease == 'true' }}

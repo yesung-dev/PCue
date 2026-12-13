@@ -1,5 +1,7 @@
 # Phase 4 — macOS
 
+> **보류 (2026-12).** Mac 현장에는 무료로도 쓸 수 있는 QLab이 있고, 서명·공증 비용 없이는 설치가 번거로워 Windows에 집중한다. 릴리스 워크플로에서 macOS 빌드는 뺐다. 다시 시작하면 아래 계획대로 `desktop-release.yml`에 macOS 작업을 추가한다.
+
 Windows 패리티·컷오버 이후. **동일 소스 / 동일 IPC / 동일 UI**.
 
 ## 번들

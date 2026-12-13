@@ -81,6 +81,6 @@ dotnet publish legacy/wpf/PCue/PCue.csproj -c Release --self-contained -r win-x6
 
 ## 요구 사항
 
-- Windows 10/11 x64 (본선 GA). macOS는 Phase 4 ([`docs/MACOS.md`](docs/MACOS.md))
+- Windows 10/11 x64 (본선 GA). macOS는 보류 ([`docs/MACOS.md`](docs/MACOS.md))
 - Legacy 배포본은 self-contained (.NET 런타임 불필요)
 - 신규 앱: 설치본에 `mpv` 동봉 (개발 시 `fetch-mpv.ps1`, 또는 `PCUE_MPV` / PATH)
