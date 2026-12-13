@@ -77,9 +77,10 @@ flowchart LR
 | 출력 모니터·Esc·커서 숨김·음원 블랙 | engine (mpv 창 배치) + 호스트 |
 | 단축키 | React (포커스 규칙은 legacy와 동일) |
 | 업데이트 | Tauri updater |
+| 재생 목록 저장/불러오기 | 앱 라이브러리 + `.pcue` 파일 내보내기/가져오기 |
 | 스플래시·다크/시안·Pretendard | React 디자인 토큰 |
 
-**보류**: 플레이리스트 파일 저장/로드, macOS.
+**보류**: macOS.
 
 ## 단계
 

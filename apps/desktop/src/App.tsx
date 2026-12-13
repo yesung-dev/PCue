@@ -12,10 +12,12 @@ import {
   formatCue,
   formatSeconds,
   formatTime,
+  hasCueVolume,
   hasFade,
   hasTrim,
   listDurationText,
   playLengthText,
+  resolveEndAction,
   trimText,
   type PlaylistItem,
 } from "@pcue/cue-core";
@@ -43,13 +45,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unlisten = getCurrentWindow().onCloseRequested((e) => {
+    const unlisten = getCurrentWindow().onCloseRequested(async (e) => {
       if (updating) {
         e.preventDefault();
         return;
       }
       const warning = ctl.closeWarning();
-      if (!warning) return;
+      if (!warning) {
+        await ctl.flushSave();
+        return;
+      }
       e.preventDefault();
       setCloseWarning(warning);
     });
@@ -82,24 +87,28 @@ export default function App() {
       if (t?.tagName === "INPUT" || t?.tagName === "TEXTAREA") return;
       if (document.querySelector(".dropdown.open, .modal-backdrop")) return;
       const none = !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+      const ctrlOnly = e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey;
+      // Letters by physical key: with the Korean IME on, e.key is "ㄹ" or "Process" instead of "f".
+      const key = e.code.startsWith("Key") ? e.code.slice(3) : e.key;
       let handled = true;
-      switch (e.key) {
+      switch (key) {
         case "F1":
           setShortcutsOpen((v) => !v);
           break;
-        case "f":
         case "F":
           if (none) ctl.fadeStop();
           else handled = false;
           break;
-        case "i":
         case "I":
           if (none) ctl.markCurrentCue(true);
           else handled = false;
           break;
-        case "o":
         case "O":
           if (none) ctl.markCurrentCue(false);
+          else handled = false;
+          break;
+        case "Z":
+          if (ctrlOnly) ctl.undo();
           else handled = false;
           break;
         case "ArrowUp":
@@ -161,7 +170,11 @@ export default function App() {
       <Tooltip />
       {update && !closeWarning && <UpdateDialog update={update} onClose={() => setUpdate(null)} />}
       {closeWarning && (
-        <CloseWarning {...closeWarning} onCancel={() => setCloseWarning(null)} onConfirm={() => void getCurrentWindow().destroy()} />
+        <CloseWarning
+          {...closeWarning}
+          onCancel={() => setCloseWarning(null)}
+          onConfirm={() => void ctl.flushSave().finally(() => void getCurrentWindow().destroy())}
+        />
       )}
       <div className={`splash${splash ? "" : " hide"}`}>
         <img src={logo} alt="" />
@@ -259,6 +272,7 @@ function UpdateDialog({ update, onClose }: { update: Update; onClose: () => void
 
   const install = async () => {
     updating = true;
+    await ctl.flushSave();
     setStep({ kind: "downloading", percent: null });
     let total = 0;
     let received = 0;
@@ -344,6 +358,7 @@ const SHORTCUTS: [string[], string][] = [
   [["←", "→"], "5초 뒤로 / 앞으로"],
   [["Shift", "←", "→"], "이전 / 다음 큐"],
   [["Delete"], "선택한 큐 제거"],
+  [["Ctrl", "Z"], "제거·순서 변경 되돌리기"],
   [["Esc"], "영상 출력 끄기"],
 ];
 
@@ -472,15 +487,275 @@ function TitleBar({
 
 // ---- Playlist ------------------------------------------------------------
 
+function useMenu() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", close, true);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      window.removeEventListener("pointerdown", close, true);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
+  return { open, setOpen, ref };
+}
+
+function PlaylistOpenMenu({ s }: { s: State }) {
+  const { open, setOpen, ref } = useMenu();
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  return (
+    <div className={`library-menu dropdown${open ? " open" : ""}`} ref={ref}>
+      <button
+        className={`tool-btn${open ? " active" : ""}`}
+        {...(open ? {} : tip("재생 목록 불러오기"))}
+        onClick={() => {
+          if (!open) void ctl.refreshLibrary();
+          setOpen(!open);
+        }}
+      >
+        <Glyph g={G.open} />
+      </button>
+      {open && (
+        <div className="library-pop">
+          <button
+            className="library-action"
+            disabled={s.items.length === 0 && !s.libraryId}
+            onClick={() => {
+              if (s.items.length === 0 && !s.libraryId) return;
+              setOpen(false);
+              if (s.items.length === 0) ctl.clearPlaylist();
+              else setConfirmClear(true);
+            }}
+          >
+            새 재생 목록
+          </button>
+          <div className="library-title">저장된 재생 목록</div>
+          {s.library.length === 0 ? (
+            <div className="library-empty">아직 저장한 목록이 없습니다</div>
+          ) : (
+            <div className="library-list">
+              {s.library.map((e) => (
+                <div key={e.id} className={`library-row${s.libraryId === e.id ? " current" : ""}`}>
+                  <button
+                    className="library-main"
+                    onClick={() => {
+                      setOpen(false);
+                      void ctl.loadFromLibrary(e.id);
+                    }}
+                  >
+                    <span className="library-name">{e.name}</span>
+                    <span className="library-meta">{e.itemCount}개</span>
+                  </button>
+                  <button
+                    className="library-del"
+                    {...tip("저장 목록에서 삭제")}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setOpen(false);
+                      setPendingDelete({ id: e.id, name: e.name });
+                    }}
+                  >
+                    <Glyph g={G.remove} size={10} color="var(--danger)" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="library-sep" />
+          <button
+            className="library-action"
+            onClick={() => {
+              setOpen(false);
+              void ctl.importPlaylistFile();
+            }}
+          >
+            파일에서 불러오기…
+          </button>
+        </div>
+      )}
+      {pendingDelete && (
+        <Modal
+          glyph={G.warning}
+          glyphColor="var(--danger)"
+          title="저장 목록을 삭제할까요?"
+          onDismiss={() => setPendingDelete(null)}
+          actions={
+            <>
+              <button className="modal-btn" onClick={() => setPendingDelete(null)}>
+                취소
+              </button>
+              <button
+                className="modal-btn danger"
+                onClick={() => {
+                  const id = pendingDelete.id;
+                  setPendingDelete(null);
+                  void ctl.deleteLibrary(id);
+                }}
+              >
+                삭제
+              </button>
+            </>
+          }
+        >
+          <div>
+            <em style={{ fontStyle: "normal", fontWeight: 600 }}>{pendingDelete.name}</em>을(를) 앱에서
+            삭제합니다. 되돌릴 수 없습니다.
+          </div>
+          <div>지금 편집 중인 큐는 그대로 남습니다.</div>
+        </Modal>
+      )}
+      {confirmClear && (
+        <Modal
+          glyph={G.warning}
+          glyphColor="var(--danger)"
+          title="재생 목록을 비울까요?"
+          onDismiss={() => setConfirmClear(false)}
+          actions={
+            <>
+              <button className="modal-btn" onClick={() => setConfirmClear(false)}>
+                취소
+              </button>
+              <button
+                className="modal-btn danger"
+                onClick={() => {
+                  setConfirmClear(false);
+                  ctl.clearPlaylist();
+                }}
+              >
+                비우기
+              </button>
+            </>
+          }
+        >
+          <div>지금 목록의 큐가 모두 사라집니다. 저장하지 않은 변경은 복구할 수 없습니다.</div>
+          {s.libraryName && <div>저장해 둔 ‘{s.libraryName}’ 자체는 지우지 않습니다.</div>}
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function PlaylistSaveMenu({
+  s,
+  onSaveAs,
+}: {
+  s: State;
+  onSaveAs: () => void;
+}) {
+  const { open, setOpen, ref } = useMenu();
+  const empty = s.items.length === 0;
+  return (
+    <div className={`library-menu dropdown${open ? " open" : ""}`} ref={ref}>
+      <button
+        className={`tool-btn${open ? " active" : ""}`}
+        disabled={empty}
+        {...(open || empty ? {} : tip(s.libraryId ? `저장 · ${s.libraryName}` : "재생 목록 저장"))}
+        onClick={() => setOpen(!open)}
+      >
+        <Glyph g={G.save} />
+      </button>
+      {open && (
+        <div className="library-pop save">
+          {s.libraryId && (
+            <button
+              className="library-action primary"
+              onClick={() => {
+                setOpen(false);
+                void ctl.saveLibrary();
+              }}
+            >
+              저장 · {s.libraryName}
+            </button>
+          )}
+          <button
+            className="library-action"
+            onClick={() => {
+              setOpen(false);
+              onSaveAs();
+            }}
+          >
+            이름 붙여 저장…
+          </button>
+          <div className="library-sep" />
+          <button
+            className="library-action"
+            onClick={() => {
+              setOpen(false);
+              void ctl.exportPlaylistFile();
+            }}
+          >
+            파일로 내보내기…
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlaylistNameModal({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState(ctl.getState().libraryName ?? "");
+  const save = async () => {
+    if (await ctl.saveLibraryAs(name)) onClose();
+  };
+  return (
+    <Modal
+      glyph={G.save}
+      glyphColor="var(--accent)"
+      title="재생 목록 이름"
+      onDismiss={onClose}
+      actions={
+        <>
+          <button className="modal-btn" onClick={onClose}>
+            취소
+          </button>
+          <button className="modal-btn primary" onClick={() => void save()}>
+            저장
+          </button>
+        </>
+      }
+    >
+      <div>앱에 저장해 두고 나중에 목록에서 바로 불러올 수 있습니다.</div>
+      <div style={{ marginTop: 10 }}>
+        <TextInput
+          value={name}
+          placeholder="예: 2026 송년회"
+          tip="재생 목록 이름"
+          onChange={setName}
+          onEnter={() => void save()}
+        />
+      </div>
+    </Modal>
+  );
+}
+
 function Playlist({ s, listRef }: { s: State; listRef: React.RefObject<HTMLDivElement | null> }) {
   const next = ctl.nextSchedule();
   const { drag, start } = useRowDrag(listRef);
   const dragFrom = drag ? s.items.findIndex((i) => i.id === drag.id) : -1;
+  const [naming, setNaming] = useState(false);
   return (
     <div className="panel playlist">
       <div className="panel-header">
         <span className="panel-title">재생 목록</span>
         <span className="count-chip">{s.items.length}</span>
+        {s.libraryName && (
+          <span className="library-chip" {...tip("지금 열려 있는 저장 목록")}>
+            {s.libraryName}
+          </span>
+        )}
         {next ? (
           <button
             className={`schedule-chip${ctl.isImminent(next) ? " imminent" : ""}`}
@@ -492,7 +767,7 @@ function Playlist({ s, listRef }: { s: State; listRef: React.RefObject<HTMLDivEl
             <span className="value">{ctl.countdown(next)}</span>
           </button>
         ) : (
-          <span className="hint-inline">파일을 끌어다 놓아 추가</span>
+          !s.libraryName && <span className="hint-inline">파일을 끌어다 놓아 추가</span>
         )}
         <span className="spacer" />
         <Checkbox
@@ -505,6 +780,9 @@ function Playlist({ s, listRef }: { s: State; listRef: React.RefObject<HTMLDivEl
           자동 다음
         </Checkbox>
         <span className="vsep" style={{ height: 18, marginRight: 12 }} />
+        <PlaylistOpenMenu s={s} />
+        <PlaylistSaveMenu s={s} onSaveAs={() => setNaming(true)} />
+        <span className="vsep" style={{ height: 18, marginRight: 6 }} />
         <button className="tool-btn" {...tip("파일 추가")} onClick={() => void ctl.addFiles()}>
           <Glyph g={G.add} color="var(--accent)" />
         </button>
@@ -532,7 +810,7 @@ function Playlist({ s, listRef }: { s: State; listRef: React.RefObject<HTMLDivEl
         {s.items.length === 0 && (
           <div className="empty">
             <div className="title">재생 목록이 비어 있습니다</div>
-            <div className="sub">파일을 추가하거나 끌어다 놓으세요</div>
+            <div className="sub">파일을 추가하거나, 저장해 둔 재생 목록을 불러오세요</div>
           </div>
         )}
         {drag && drag.slot !== dragFrom && drag.slot !== dragFrom + 1 && (
@@ -540,6 +818,7 @@ function Playlist({ s, listRef }: { s: State; listRef: React.RefObject<HTMLDivEl
         )}
         {s.dropActive && <div className="drop-overlay" />}
       </div>
+      {naming && <PlaylistNameModal onClose={() => setNaming(false)} />}
     </div>
   );
 }
@@ -662,6 +941,11 @@ function Row({
             페이드
           </span>
         )}
+        {hasCueVolume(item) && (
+          <span className="badge" {...tip(`이 큐 볼륨 ${item.volume}%`)}>
+            {item.volume}%
+          </span>
+        )}
         {badge && (
           <span className="badge" {...tip(endActionTooltip(item))}>
             {badge}
@@ -760,6 +1044,20 @@ function CuePanel({ s }: { s: State }) {
             >
               현재 위치
             </button>
+          </div>
+
+          <div className="section-label section-title">볼륨</div>
+          <div className="cue-volume">
+            <div className="cue-volume-slider">
+              <Slider
+                small
+                value={item.volume}
+                max={100}
+                onChange={(v) => ctl.setCueVolume(v)}
+                tip="이 큐만의 상대 볼륨 · 아래 마스터 볼륨에 곱해집니다"
+              />
+            </div>
+            <span className="cue-volume-value">{item.volume}</span>
           </div>
 
           <div className="section-label section-title">페이드 (소리)</div>
@@ -950,10 +1248,68 @@ function FadeStopButton({ s }: { s: State }) {
   );
 }
 
+const SOON_MS = 10_000;
+
+function cueEnd(cur: PlaylistItem | null, durationMs: number) {
+  return cur?.outPointMs != null && (durationMs <= 0 || cur.outPointMs < durationMs) ? cur.outPointMs : durationMs;
+}
+
+/** What is on air and how long it has left: the one thing an operator glances at most. */
+function NowPlaying({ s }: { s: State }) {
+  const cur = s.cueActive ? ctl.current : null;
+  if (!cur) {
+    return (
+      <div className="now-row idle">
+        <span className="now-dot" />
+        <span className="now-idle">대기 중</span>
+      </div>
+    );
+  }
+
+  const index = s.items.indexOf(cur);
+  const action = resolveEndAction(cur, s.autoAdvance);
+  const after =
+    action === "loop"
+      ? "반복 재생"
+      : action === "hold"
+        ? "끝나면 마지막 장면에서 멈춤"
+        : action === "stop"
+          ? "끝나면 정지"
+          : index + 1 < s.items.length
+            ? `끝나면 ${pad2(index + 2)}번 재생`
+            : "끝나면 목록 끝";
+  const [state, label] = s.holding
+    ? ["hold", "멈춤"]
+    : s.fadingOut
+      ? ["fading", "페이드 정지 중"]
+      : s.playing
+        ? ["playing", "재생 중"]
+        : ["paused", "일시정지"];
+
+  const end = cueEnd(cur, s.durationMs);
+  const left = Math.max(0, end - s.positionMs);
+  const soon = end > 0 && s.playing && action !== "loop" && left <= SOON_MS;
+
+  return (
+    <div className="now-row">
+      <span className={`now-dot ${state}`} />
+      <span className="num-chip">{pad2(index + 1)}</span>
+      <span className="now-name" {...tip(cur.filePath)}>
+        {cur.displayName}
+      </span>
+      <span className="now-meta">
+        {label} · {after}
+      </span>
+      <span className="spacer" />
+      <span className="now-left-label">남은 시간</span>
+      <span className={`now-left${soon ? " soon" : ""}`}>{end > 0 ? `-${formatTime(left)}` : "--:--"}</span>
+    </div>
+  );
+}
+
 function Transport({ s }: { s: State }) {
   const cur = s.cueActive ? ctl.current : null;
-  const end =
-    cur?.outPointMs != null && (s.durationMs <= 0 || cur.outPointMs < s.durationMs) ? cur.outPointMs : s.durationMs;
+  const end = cueEnd(cur, s.durationMs);
   const timeText = s.showRemaining
     ? `-${formatTime(Math.max(0, end - s.positionMs))} / ${formatTime(end)}`
     : `${formatTime(s.positionMs)} / ${formatTime(end)}`;
@@ -961,6 +1317,7 @@ function Transport({ s }: { s: State }) {
 
   return (
     <div className="transport">
+      <NowPlaying s={s} />
       <div className="seek-row">
         <Slider
           value={s.cueActive ? s.positionMs : 0}
@@ -1001,7 +1358,7 @@ function Transport({ s }: { s: State }) {
           <button className="icon-btn" {...tip(s.muted ? "음소거 해제" : "음소거")} onClick={() => ctl.toggleMute()}>
             <Glyph g={s.muted ? G.mute : G.volume} />
           </button>
-          <Slider small width={110} value={s.volume} max={100} onChange={(v) => ctl.setVolume(v)} tip="음량" />
+          <Slider small width={110} value={s.volume} max={100} onChange={(v) => ctl.setVolume(v)} tip="마스터 음량 · 큐별 볼륨에 곱해집니다" />
           <span className="volume-value">{s.volume}</span>
         </div>
       </div>

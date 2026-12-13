@@ -9,6 +9,22 @@ export const listDisplays = () => invoke<DisplayInfo[]>("list_displays");
 export const setKeepAwake = (active: boolean) => invoke<void>("set_keep_awake", { active });
 export const fileExists = (path: string) => invoke<boolean>("file_exists", { path });
 export const expandMediaPaths = (paths: string[]) => invoke<string[]>("expand_media_paths", { paths });
+export const loadSession = () => invoke<string | null>("load_session");
+export const saveSession = (data: string) => invoke<void>("save_session", { data });
+export const readTextFile = (path: string) => invoke<string>("read_text_file", { path });
+export const writeTextFile = (path: string, contents: string) =>
+  invoke<void>("write_text_file", { path, contents });
+
+export type LibraryEntry = { id: string; name: string; updatedAt: number; itemCount: number };
+export const listLibraryPlaylists = () => invoke<LibraryEntry[]>("list_library_playlists");
+export const saveLibraryPlaylist = (args: {
+  id: string | null;
+  name: string;
+  data: string;
+  itemCount: number;
+}) => invoke<LibraryEntry>("save_library_playlist", args);
+export const loadLibraryPlaylist = (id: string) => invoke<string>("load_library_playlist", { id });
+export const deleteLibraryPlaylist = (id: string) => invoke<void>("delete_library_playlist", { id });
 
 export const onEngineEvent = (handler: (ev: EngineEvent) => void): Promise<UnlistenFn> =>
   listen<EngineEvent>("engine-event", (e) => handler(e.payload));

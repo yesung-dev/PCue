@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   AUDIO_EXTENSIONS,
   createItem,
@@ -30,12 +30,21 @@ import {
   expandMediaPaths,
   fileExists,
   listDisplays,
+  deleteLibraryPlaylist,
+  listLibraryPlaylists,
+  loadLibraryPlaylist,
+  loadSession,
   onEngineEvent,
   probeDuration,
+  readTextFile,
   restartEngine,
+  saveLibraryPlaylist,
+  saveSession,
   sendCommand,
   setKeepAwake,
   startEngine,
+  writeTextFile,
+  type LibraryEntry,
 } from "./engine";
 
 const OUT_ARM_MARGIN_MS = 150;
@@ -43,6 +52,58 @@ const SEEK_JUMP_THRESHOLD_MS = 1500;
 const SCHEDULE_MISS_GRACE_MS = 10_000;
 const SCHEDULE_IMMINENT_MS = 10_000;
 const HOLD_STATUS = "마지막 장면에서 멈춤 · 정지 또는 다음으로 해제";
+
+const DISPLAY_POLL_MS = 1000;
+const SAVE_DELAY_MS = 500;
+const UNDO_LIMIT = 20;
+const END_ACTIONS: CueEndAction[] = ["default", "next", "stop", "hold", "loop"];
+
+type UndoEntry =
+  | { kind: "remove"; item: PlaylistItem; index: number }
+  | { kind: "reorder"; items: PlaylistItem[]; selectedId: string | null };
+
+/** Cue fields written to a .pcue playlist file. Schedules stay out — absolute times go stale. */
+type PlaylistFileItem = Pick<
+  PlaylistItem,
+  "filePath" | "durationMs" | "inPointMs" | "outPointMs" | "fadeInMs" | "fadeOutMs" | "volume" | "endAction"
+>;
+type PlaylistFile = { version: 1; items: PlaylistFileItem[]; volume?: number };
+
+/** Window prefs only. Volume starts at 80 until a playlist that saved it is loaded. */
+type SavedSession = {
+  version: 1;
+  settings: {
+    displayId: string | null;
+    fadeStopMs: number;
+    autoAdvance: boolean;
+    cuePanelOpen: boolean;
+    showRemaining: boolean;
+  };
+};
+
+const PERSISTED: (keyof State)[] = [
+  "selectedDisplayId",
+  "fadeStopMs",
+  "autoAdvance",
+  "cuePanelOpen",
+  "showRemaining",
+];
+
+const PLAYLIST_FILTER = { name: "PCue 재생 목록", extensions: ["pcue"] };
+
+const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
+
+/** Safe `이름.pcue` for the save dialog. Bare "." / ".." would otherwise become "..pcue". */
+function playlistFileName(name: string | null | undefined): string {
+  let base = (name ?? "").trim().replace(/\.pcue$/i, "");
+  base = base.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").replace(/[. ]+$/g, "").trim();
+  if (!base || /^\.+$/.test(base)) base = "재생목록";
+  return `${base}.pcue`;
+}
+
+function withPcueExt(path: string): string {
+  return /\.pcue$/i.test(path) ? path : `${path}.pcue`;
+}
 
 export type EngineState = "starting" | "ready" | "restarting" | "failed";
 
@@ -75,6 +136,10 @@ export type State = {
   now: number;
   engine: EngineState;
   dropActive: boolean;
+  /** App library playlist currently open; null if the list came from a file or is new. */
+  libraryId: string | null;
+  libraryName: string | null;
+  library: LibraryEntry[];
 };
 
 class Stopwatch {
@@ -136,6 +201,9 @@ export class Controller {
     now: Date.now(),
     engine: "starting",
     dropActive: false,
+    libraryId: null,
+    libraryName: null,
+    library: [],
   };
 
   private listeners = new Set<() => void>();
@@ -170,6 +238,14 @@ export class Controller {
   private timers: number[] = [];
   private unlisten: (() => void) | null = null;
 
+  private restored = false;
+  private saveTimer: number | undefined;
+  private lastSaved = "";
+  private undoStack: UndoEntry[] = [];
+  /** Output display that was unplugged while showing; output comes back on when it returns. */
+  private lostOutputId: string | null = null;
+  private refreshingDisplays = false;
+
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -180,6 +256,7 @@ export class Controller {
   private set(patch: Partial<State>) {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach((l) => l());
+    if (this.restored && PERSISTED.some((k) => k in patch)) this.scheduleSave();
   }
 
   private updateItem(id: string, patch: Partial<PlaylistItem> | ((i: PlaylistItem) => PlaylistItem)) {
@@ -218,7 +295,10 @@ export class Controller {
       window.setInterval(() => this.onCueTick(), 25),
       window.setInterval(() => this.onScheduleTick(), 250),
     );
+    await this.restoreSession();
+    await this.refreshLibrary();
     await this.refreshDisplays();
+    this.timers.push(window.setInterval(() => void this.refreshDisplays(), DISPLAY_POLL_MS));
     try {
       await startEngine();
       this.set({ engine: "ready" });
@@ -231,6 +311,304 @@ export class Controller {
   dispose() {
     this.timers.forEach((t) => clearInterval(t));
     this.unlisten?.();
+  }
+
+  // ---- Session -------------------------------------------------------
+
+  private async restoreSession() {
+    try {
+      const raw = await loadSession();
+      if (raw) this.applyPrefs(JSON.parse(raw) as Partial<SavedSession>);
+    } catch {
+      // Missing or unreadable prefs → keep defaults.
+    } finally {
+      this.restored = true;
+    }
+  }
+
+  private applyPrefs(data: Partial<SavedSession>) {
+    if (data.version !== 1) return;
+    const st: Partial<SavedSession["settings"]> = data.settings ?? {};
+    const fadeStopMs = num(st.fadeStopMs, this.state.fadeStopMs);
+    this.set({
+      selectedDisplayId: typeof st.displayId === "string" ? st.displayId : null,
+      fadeStopMs: FADE_STOP_OPTIONS.some((o) => o.ms === fadeStopMs) ? fadeStopMs : this.state.fadeStopMs,
+      autoAdvance: typeof st.autoAdvance === "boolean" ? st.autoAdvance : this.state.autoAdvance,
+      cuePanelOpen: typeof st.cuePanelOpen === "boolean" ? st.cuePanelOpen : this.state.cuePanelOpen,
+      showRemaining: typeof st.showRemaining === "boolean" ? st.showRemaining : this.state.showRemaining,
+    });
+  }
+
+  private prefsSnapshot(): string {
+    const s = this.state;
+    const session: SavedSession = {
+      version: 1,
+      settings: {
+        displayId: s.selectedDisplayId,
+        fadeStopMs: s.fadeStopMs,
+        autoAdvance: s.autoAdvance,
+        cuePanelOpen: s.cuePanelOpen,
+        showRemaining: s.showRemaining,
+      },
+    };
+    return JSON.stringify(session);
+  }
+
+  private scheduleSave() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => void this.flushSave(), SAVE_DELAY_MS);
+  }
+
+  /** Writes window prefs now; called before the window closes. */
+  async flushSave() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    if (!this.restored) return;
+    const data = this.prefsSnapshot();
+    if (data === this.lastSaved) return;
+    try {
+      await saveSession(data);
+      this.lastSaved = data;
+    } catch (e) {
+      this.set({ status: String(e) });
+    }
+  }
+
+  // ---- Playlist files ------------------------------------------------
+
+  private playlistPayload(): PlaylistFile {
+    return {
+      version: 1,
+      volume: this.state.muted ? this.volumeBeforeMute : this.state.volume,
+      items: this.state.items.map(
+        ({ filePath, durationMs, inPointMs, outPointMs, fadeInMs, fadeOutMs, volume, endAction }) => ({
+          filePath,
+          durationMs,
+          inPointMs,
+          outPointMs,
+          fadeInMs,
+          fadeOutMs,
+          volume,
+          endAction,
+        }),
+      ),
+    };
+  }
+
+  private parsePlaylist(raw: unknown): { items: PlaylistItem[]; volume: number | null } {
+    const data = raw as Partial<PlaylistFile>;
+    if (data.version !== 1 || !Array.isArray(data.items)) throw new Error("지원하지 않는 재생 목록 파일입니다");
+    const items = data.items
+      .filter((s) => typeof s?.filePath === "string" && s.filePath)
+      .map((s): PlaylistItem => {
+        const base = createItem(s.filePath, `cue-${this.nextId++}`);
+        const outPointMs = num(s.outPointMs, -1);
+        const volume = Math.round(Math.min(Math.max(num(s.volume, 100), 0), 100));
+        return {
+          ...base,
+          durationMs: num(s.durationMs, -1),
+          inPointMs: Math.max(0, num(s.inPointMs, 0)),
+          outPointMs: outPointMs >= 0 ? outPointMs : null,
+          fadeInMs: Math.max(0, num(s.fadeInMs, 0)),
+          fadeOutMs: Math.max(0, num(s.fadeOutMs, 0)),
+          volume,
+          endAction: END_ACTIONS.includes(s.endAction) ? s.endAction : "default",
+        };
+      });
+    const volume =
+      typeof data.volume === "number" && Number.isFinite(data.volume)
+        ? Math.round(Math.min(Math.max(data.volume, 0), 100))
+        : null;
+    return { items, volume };
+  }
+
+  async refreshLibrary() {
+    try {
+      this.set({ library: await listLibraryPlaylists() });
+    } catch {
+      this.set({ library: [] });
+    }
+  }
+
+  /** Overwrite the library entry currently open. */
+  async saveLibrary() {
+    const { libraryId, libraryName, items } = this.state;
+    if (!libraryId || !libraryName) return;
+    if (items.length === 0) {
+      this.set({ status: "저장할 큐가 없습니다" });
+      return;
+    }
+    try {
+      const entry = await saveLibraryPlaylist({
+        id: libraryId,
+        name: libraryName,
+        data: JSON.stringify(this.playlistPayload(), null, 2),
+        itemCount: items.length,
+      });
+      await this.refreshLibrary();
+      this.set({
+        libraryId: entry.id,
+        libraryName: entry.name,
+        status: `저장함: ${entry.name} (${items.length}개)`,
+      });
+    } catch (e) {
+      this.set({ status: String(e) });
+    }
+  }
+
+  /** Create or replace a named entry in the app library. */
+  async saveLibraryAs(name: string) {
+    const trimmed = name.trim();
+    if (!trimmed || /^\.+$/.test(trimmed)) {
+      this.set({ status: "이름을 입력하세요" });
+      return false;
+    }
+    if (this.state.items.length === 0) {
+      this.set({ status: "저장할 큐가 없습니다" });
+      return false;
+    }
+    try {
+      const entry = await saveLibraryPlaylist({
+        id: null,
+        name: trimmed,
+        data: JSON.stringify(this.playlistPayload(), null, 2),
+        itemCount: this.state.items.length,
+      });
+      await this.refreshLibrary();
+      this.set({
+        libraryId: entry.id,
+        libraryName: entry.name,
+        status: `저장함: ${entry.name} (${this.state.items.length}개)`,
+      });
+      return true;
+    } catch (e) {
+      this.set({ status: String(e) });
+      return false;
+    }
+  }
+
+  async exportPlaylistFile() {
+    if (this.state.items.length === 0) {
+      this.set({ status: "저장할 큐가 없습니다" });
+      return;
+    }
+    const picked = await save({
+      title: "재생 목록 파일로 내보내기",
+      filters: [PLAYLIST_FILTER],
+      defaultPath: playlistFileName(this.state.libraryName),
+    });
+    if (!picked) return;
+    const path = withPcueExt(picked);
+    try {
+      await writeTextFile(path, JSON.stringify(this.playlistPayload(), null, 2));
+      const name = path.replace(/^.*[/\\]/, "");
+      this.set({ status: `파일로 내보냄: ${name} (${this.state.items.length}개)` });
+    } catch (e) {
+      this.set({ status: String(e) });
+    }
+  }
+
+  async loadFromLibrary(id: string) {
+    try {
+      const entry = this.state.library.find((e) => e.id === id);
+      const raw = await loadLibraryPlaylist(id);
+      const parsed = this.parsePlaylist(JSON.parse(raw));
+      await this.applyLoadedPlaylist(parsed, entry?.name ?? "재생 목록", {
+        id,
+        name: entry?.name ?? "재생 목록",
+      });
+    } catch (e) {
+      this.set({ status: String(e) });
+      void this.refreshLibrary();
+    }
+  }
+
+  async importPlaylistFile() {
+    const picked = await open({
+      title: "재생 목록 파일 불러오기",
+      multiple: false,
+      filters: [PLAYLIST_FILTER, { name: "모든 파일", extensions: ["*"] }],
+    });
+    if (!picked || Array.isArray(picked)) return;
+    try {
+      const parsed = this.parsePlaylist(JSON.parse(await readTextFile(picked)));
+      const name = picked.replace(/^.*[/\\]/, "").replace(/\.pcue$/i, "");
+      await this.applyLoadedPlaylist(parsed, name || "재생 목록", null);
+    } catch (e) {
+      this.set({ status: String(e) });
+    }
+  }
+
+  async deleteLibrary(id: string) {
+    try {
+      await deleteLibraryPlaylist(id);
+      const clearing = this.state.libraryId === id;
+      await this.refreshLibrary();
+      if (clearing) this.set({ libraryId: null, libraryName: null, status: "저장해 둔 재생 목록을 지웠습니다" });
+      else this.set({ status: "저장해 둔 재생 목록을 지웠습니다" });
+    } catch (e) {
+      this.set({ status: String(e) });
+    }
+  }
+
+  /** Empty the list like a fresh launch: stop playback, drop library link, keep window prefs. */
+  clearPlaylist() {
+    if (this.state.cueActive) {
+      this.endCueRuntime();
+      void sendCommand({ op: "stop" }).catch(() => {});
+    }
+    this.undoStack = [];
+    this.probeQueue = [];
+    this.set({
+      items: [],
+      selectedId: null,
+      currentId: null,
+      positionMs: 0,
+      durationMs: 0,
+      cueEditMessage: null,
+      scheduleError: null,
+      libraryId: null,
+      libraryName: null,
+      status: "재생 목록을 비웠습니다",
+    });
+    this.applyVolume(true);
+  }
+
+  private async applyLoadedPlaylist(
+    parsed: { items: PlaylistItem[]; volume: number | null },
+    label: string,
+    library: { id: string; name: string } | null,
+  ) {
+    const { items, volume } = parsed;
+    if (this.state.cueActive) {
+      this.endCueRuntime();
+      void sendCommand({ op: "stop" }).catch(() => {});
+    }
+    this.undoStack = [];
+    this.probeQueue = [];
+    const exists = await Promise.all(items.map((i) => fileExists(i.filePath).catch(() => true)));
+    const missing = exists.filter((ok) => !ok).length;
+    let status = `불러옴: ${label} (${items.length}개)`;
+    if (missing > 0) status += ` · ${missing}개 파일을 찾을 수 없습니다`;
+    if (volume !== null && volume > 0) this.volumeBeforeMute = volume;
+    this.set({
+      items,
+      selectedId: items[0]?.id ?? null,
+      currentId: null,
+      positionMs: 0,
+      durationMs: 0,
+      cueEditMessage: null,
+      scheduleError: null,
+      libraryId: library?.id ?? null,
+      libraryName: library?.name ?? null,
+      ...(volume !== null
+        ? { volume: volume > 0 ? volume : this.volumeBeforeMute, muted: false }
+        : {}),
+      status,
+    });
+    this.applyVolume(true);
+    this.probeQueue.push(...items.filter((i) => i.durationMs <= 0).map((i) => i.id));
+    void this.runProbes();
   }
 
   // ---- Engine events --------------------------------------------------
@@ -401,14 +779,41 @@ export class Controller {
     if (wasCurrent && this.state.cueActive) {
       this.endCueRuntime();
       void sendCommand({ op: "stop" }).catch(() => {});
-      this.set({ positionMs: 0, durationMs: 0, status: "정지" });
+      this.set({ positionMs: 0, durationMs: 0 });
       this.applyVolume();
     }
+    this.pushUndo({ kind: "remove", item, index });
     this.set({
       items,
       currentId: wasCurrent ? null : this.state.currentId,
       selectedId: items[Math.min(index, items.length - 1)]?.id ?? null,
       cueEditMessage: null,
+      status: `${pad2(index + 1)}번 큐 제거 · Ctrl+Z로 되돌리기`,
+    });
+  }
+
+  private pushUndo(entry: UndoEntry) {
+    this.undoStack.push(entry);
+    if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
+  }
+
+  undo() {
+    const last = this.undoStack.pop();
+    if (!last) {
+      this.set({ status: "되돌릴 작업이 없습니다" });
+      return;
+    }
+    if (last.kind === "remove") {
+      const items = [...this.state.items];
+      const at = Math.min(last.index, items.length);
+      items.splice(at, 0, last.item);
+      this.set({ items, selectedId: last.item.id, status: `${pad2(at + 1)}번 큐를 되돌렸습니다` });
+      return;
+    }
+    this.set({
+      items: last.items,
+      selectedId: last.selectedId,
+      status: "목록 순서를 되돌렸습니다",
     });
   }
 
@@ -418,6 +823,7 @@ export class Controller {
     const from = this.indexOf(item.id);
     const to = from + delta;
     if (to < 0 || to >= this.state.items.length) return;
+    this.pushUndo({ kind: "reorder", items: this.state.items, selectedId: this.state.selectedId });
     const items = [...this.state.items];
     [items[from], items[to]] = [items[to], items[from]];
     this.set({ items });
@@ -429,6 +835,7 @@ export class Controller {
     if (from < 0) return;
     const to = slot > from ? slot - 1 : slot;
     if (to === from) return;
+    this.pushUndo({ kind: "reorder", items: this.state.items, selectedId: this.state.selectedId });
     const items = [...this.state.items];
     const [item] = items.splice(from, 1);
     items.splice(to, 0, item);
@@ -576,6 +983,16 @@ export class Controller {
     this.applyVolume();
   }
 
+  /** Per-cue level relative to the master slider (0–100, default 100). */
+  setCueVolume(v: number) {
+    const item = this.selected;
+    if (!item) return;
+    const volume = Math.round(Math.min(Math.max(v, 0), 100));
+    this.updateItem(item.id, { volume });
+    this.set({ cueEditMessage: null });
+    if (this.state.cueActive && this.state.currentId === item.id) this.applyVolume();
+  }
+
   toggleMute() {
     if (this.state.muted) {
       this.set({ muted: false, volume: this.volumeBeforeMute > 0 ? this.volumeBeforeMute : 80 });
@@ -586,10 +1003,12 @@ export class Controller {
     this.applyVolume();
   }
 
-  /** Engine gain = master slider × current fade gain. */
+  /** Engine gain = master × this cue's volume × current fade gain. */
   private applyVolume(force = false) {
     const master = this.state.muted ? 0 : Math.min(Math.max(this.state.volume, 0), 100);
-    const vol = Math.round(master * Math.min(Math.max(this.cueGain, 0), 1));
+    const cue =
+      this.state.cueActive && this.current ? Math.min(Math.max(this.current.volume, 0), 100) / 100 : 1;
+    const vol = Math.round(master * cue * Math.min(Math.max(this.cueGain, 0), 1));
     if (!force && vol === this.appliedVolume) return;
     this.appliedVolume = vol;
     if (force) this.gain.invalidate();
@@ -598,22 +1017,58 @@ export class Controller {
 
   // ---- Output --------------------------------------------------------
 
+  /** Also polled about once a second, so plugging or unplugging a monitor shows up on its own. */
   async refreshDisplays() {
-    let displays: DisplayInfo[] = [];
+    if (this.refreshingDisplays) return;
+    this.refreshingDisplays = true;
     try {
-      displays = await listDisplays();
+      this.applyDisplays(await listDisplays());
     } catch (e) {
       this.set({ status: String(e) });
+    } finally {
+      this.refreshingDisplays = false;
+    }
+  }
+
+  private applyDisplays(displays: DisplayInfo[]) {
+    const { displays: old, selectedDisplayId: prevId, outputEnabled } = this.state;
+
+    const back = this.lostOutputId ? displays.find((d) => d.id === this.lostOutputId) : undefined;
+    if (back) {
+      this.lostOutputId = null;
+      this.set({ displays, selectedDisplayId: back.id });
+      void this.applyOutputEnabled(true, `출력 모니터가 다시 연결되어 영상 출력을 켰습니다 · ${back.label}`, false);
       return;
     }
-    const prev = this.state.selectedDisplayId;
-    const chosen =
-      displays.find((d) => d.id === prev) ?? displays.find((d) => !d.isPrimary) ?? displays[0] ?? null;
-    this.set({ displays, selectedDisplayId: chosen?.id ?? null });
-    if (this.state.outputEnabled && chosen && chosen.id !== prev) void this.placeOutput();
+
+    const still = displays.find((d) => d.id === prevId);
+    if (still) {
+      if (JSON.stringify(old) === JSON.stringify(displays)) return;
+      const before = old.find((d) => d.id === prevId);
+      this.set({ displays });
+      if (outputEnabled && before && JSON.stringify(before.bounds) !== JSON.stringify(still.bounds))
+        void this.placeOutput(false);
+      return;
+    }
+
+    // Never move a live output onto another screen (it could cover the console): switch it off instead.
+    const fallback = displays.find((d) => !d.isPrimary) ?? displays[0] ?? null;
+    if (outputEnabled) {
+      this.lostOutputId = prevId;
+      this.set({
+        displays,
+        selectedDisplayId: fallback?.id ?? null,
+        outputEnabled: false,
+        status: "출력 모니터 연결이 끊겨 영상 출력을 껐습니다 · 다시 연결되면 자동으로 켭니다",
+      });
+      void sendCommand({ op: "setOutput", bounds: null }).catch(() => {});
+      return;
+    }
+    this.set({ displays, selectedDisplayId: fallback?.id ?? null });
   }
 
   selectDisplay(id: string) {
+    this.lostOutputId = null;
     this.set({ selectedDisplayId: id });
     if (this.state.outputEnabled) void this.placeOutput();
   }
@@ -623,6 +1078,11 @@ export class Controller {
   }
 
   async setOutputEnabled(enabled: boolean) {
+    this.lostOutputId = null;
+    await this.applyOutputEnabled(enabled);
+  }
+
+  private async applyOutputEnabled(enabled: boolean, status?: string, refocus = true) {
     if (!enabled) {
       this.set({ outputEnabled: false });
       await sendCommand({ op: "setOutput", bounds: null }).catch(() => {});
@@ -633,11 +1093,11 @@ export class Controller {
       this.set({ outputEnabled: false, status: "출력할 디스플레이를 선택하세요" });
       return;
     }
-    this.set({ outputEnabled: true, status: `출력: ${display.label}` });
-    await this.placeOutput();
+    this.set({ outputEnabled: true, status: status ?? `출력: ${display.label}` });
+    await this.placeOutput(refocus);
   }
 
-  private async placeOutput() {
+  private async placeOutput(refocus = true) {
     const display = this.selectedDisplay;
     if (!display) return;
     try {
@@ -647,7 +1107,8 @@ export class Controller {
       return;
     }
     // The new output window can take keyboard focus; hand it back so hotkeys keep working.
-    setTimeout(() => void getCurrentWindow().setFocus().catch(() => {}), 250);
+    // Automatic placements skip this so they never pull focus from another app (e.g. slides).
+    if (refocus) setTimeout(() => void getCurrentWindow().setFocus().catch(() => {}), 250);
   }
 
   escape() {

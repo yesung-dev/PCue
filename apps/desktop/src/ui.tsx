@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 export const G = {
   add: "\uE710",
   remove: "\uE738",
+  open: "\uE8E5",
+  save: "\uE74E",
   up: "\uE74A",
   down: "\uE74B",
   refresh: "\uE72C",

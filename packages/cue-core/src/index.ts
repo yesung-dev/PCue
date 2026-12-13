@@ -22,6 +22,8 @@ export type PlaylistItem = {
   outPointMs: number | null;
   fadeInMs: number;
   fadeOutMs: number;
+  /** 0–100 relative to the master volume. Default 100. */
+  volume: number;
   endAction: CueEndAction;
   /** Epoch ms. */
   scheduledAt: number | null;
@@ -62,6 +64,7 @@ export function createItem(filePath: string, id: string): PlaylistItem {
     outPointMs: null,
     fadeInMs: 0,
     fadeOutMs: 0,
+    volume: 100,
     endAction: "default",
     scheduledAt: null,
   };
@@ -71,6 +74,7 @@ export const isVideo = (item: PlaylistItem) => item.sourceType === "영상";
 
 export const hasTrim = (item: PlaylistItem) => item.inPointMs > 0 || item.outPointMs !== null;
 export const hasFade = (item: PlaylistItem) => item.fadeInMs > 0 || item.fadeOutMs > 0;
+export const hasCueVolume = (item: PlaylistItem) => item.volume !== 100;
 
 /** Trimmed length, or -1 while the duration is unknown. */
 export function playLengthMs(item: PlaylistItem): number {

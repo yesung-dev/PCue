@@ -32,16 +32,81 @@ const MEDIA_EXTENSIONS: &[&str] = &[
     "m4v",
 ];
 
-fn log_dir() -> Option<PathBuf> {
+fn data_dir() -> Option<PathBuf> {
     #[cfg(windows)]
-    let base = std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("PCue").join("logs"));
+    let base = std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("PCue"));
     #[cfg(target_os = "macos")]
-    let base = std::env::var_os("HOME").map(|p| PathBuf::from(p).join("Library/Logs/PCue"));
+    let base = std::env::var_os("HOME").map(|p| PathBuf::from(p).join("Library/Application Support/PCue"));
     #[cfg(all(unix, not(target_os = "macos")))]
-    let base = std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/state/PCue/logs"));
+    let base = std::env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/state/PCue"));
     let dir = base?;
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
+}
+
+fn log_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    let dir = std::env::var_os("HOME").map(|p| PathBuf::from(p).join("Library/Logs/PCue"))?;
+    #[cfg(not(target_os = "macos"))]
+    let dir = data_dir()?.join("logs");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+const SESSION_FILE: &str = "session.json";
+const PLAYLISTS_DIR: &str = "playlists";
+const LIBRARY_INDEX: &str = "index.json";
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LibraryEntry {
+    id: String,
+    name: String,
+    updated_at: u64,
+    item_count: u32,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct LibraryIndex {
+    version: u32,
+    entries: Vec<LibraryEntry>,
+}
+
+fn playlists_dir() -> Result<PathBuf, String> {
+    let dir = data_dir()
+        .ok_or_else(|| "저장 폴더를 찾지 못했습니다".to_string())?
+        .join(PLAYLISTS_DIR);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("재생 목록 폴더를 만들지 못했습니다: {e}"))?;
+    Ok(dir)
+}
+
+fn read_library_index(dir: &Path) -> LibraryIndex {
+    let path = dir.join(LIBRARY_INDEX);
+    std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .filter(|i: &LibraryIndex| i.version == 1)
+        .unwrap_or(LibraryIndex {
+            version: 1,
+            entries: Vec::new(),
+        })
+}
+
+fn write_library_index(dir: &Path, index: &LibraryIndex) -> Result<(), String> {
+    let path = dir.join(LIBRARY_INDEX);
+    let tmp = dir.join("index.json.tmp");
+    let data = serde_json::to_string_pretty(index).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, data).map_err(|e| format!("목록 저장 실패: {e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("목록 저장 실패: {e}"))
+}
+
+fn new_library_id() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    format!("{ms:x}-{:04x}", (ms as u32).wrapping_mul(2654435761) as u16)
 }
 
 fn mpv_file_name() -> &'static str {
@@ -126,6 +191,115 @@ fn file_exists(path: String) -> bool {
     Path::new(&path).is_file()
 }
 
+#[tauri::command]
+fn load_session() -> Option<String> {
+    std::fs::read_to_string(data_dir()?.join(SESSION_FILE)).ok()
+}
+
+/// Written to a temp file and renamed over the old one, so a crash mid-write never leaves a torn file.
+#[tauri::command]
+fn save_session(data: String) -> Result<(), String> {
+    let dir = data_dir().ok_or("저장 폴더를 찾지 못했습니다")?;
+    let tmp = dir.join(format!("{SESSION_FILE}.tmp"));
+    std::fs::write(&tmp, data).map_err(|e| format!("설정 저장 실패: {e}"))?;
+    std::fs::rename(&tmp, dir.join(SESSION_FILE)).map_err(|e| format!("설정 저장 실패: {e}"))
+}
+
+#[tauri::command]
+fn read_text_file(path: String) -> Result<String, String> {
+    std::fs::read_to_string(&path).map_err(|e| format!("파일을 읽지 못했습니다: {e}"))
+}
+
+#[tauri::command]
+fn write_text_file(path: String, contents: String) -> Result<(), String> {
+    let path = PathBuf::from(&path);
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("폴더를 만들지 못했습니다: {e}"))?;
+        }
+    }
+    let tmp = path.with_extension(format!(
+        "{}.tmp",
+        path.extension().and_then(|e| e.to_str()).unwrap_or("pcue")
+    ));
+    std::fs::write(&tmp, contents).map_err(|e| format!("파일을 쓰지 못했습니다: {e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("파일을 쓰지 못했습니다: {e}"))
+}
+
+#[tauri::command]
+fn list_library_playlists() -> Result<Vec<LibraryEntry>, String> {
+    let dir = playlists_dir()?;
+    let mut entries = read_library_index(&dir).entries;
+    entries.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+    Ok(entries)
+}
+
+#[tauri::command]
+fn save_library_playlist(
+    id: Option<String>,
+    name: String,
+    data: String,
+    item_count: u32,
+) -> Result<LibraryEntry, String> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err("이름을 입력하세요".into());
+    }
+    let dir = playlists_dir()?;
+    let mut index = read_library_index(&dir);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+
+    let entry = if let Some(id) = id.filter(|s| !s.is_empty()) {
+        let Some(slot) = index.entries.iter_mut().find(|e| e.id == id) else {
+            return Err("저장해 둔 재생 목록을 찾지 못했습니다".into());
+        };
+        slot.name = name;
+        slot.updated_at = now;
+        slot.item_count = item_count;
+        let file = dir.join(format!("{id}.pcue"));
+        std::fs::write(&file, &data).map_err(|e| format!("재생 목록 저장 실패: {e}"))?;
+        slot.clone()
+    } else {
+        let id = new_library_id();
+        let entry = LibraryEntry {
+            id: id.clone(),
+            name,
+            updated_at: now,
+            item_count,
+        };
+        std::fs::write(dir.join(format!("{id}.pcue")), &data)
+            .map_err(|e| format!("재생 목록 저장 실패: {e}"))?;
+        index.entries.push(entry.clone());
+        entry
+    };
+
+    write_library_index(&dir, &index)?;
+    Ok(entry)
+}
+
+#[tauri::command]
+fn load_library_playlist(id: String) -> Result<String, String> {
+    let path = playlists_dir()?.join(format!("{id}.pcue"));
+    std::fs::read_to_string(&path).map_err(|_| "저장해 둔 재생 목록을 찾지 못했습니다".into())
+}
+
+#[tauri::command]
+fn delete_library_playlist(id: String) -> Result<(), String> {
+    let dir = playlists_dir()?;
+    let mut index = read_library_index(&dir);
+    let before = index.entries.len();
+    index.entries.retain(|e| e.id != id);
+    if index.entries.len() == before {
+        return Err("저장해 둔 재생 목록을 찾지 못했습니다".into());
+    }
+    write_library_index(&dir, &index)?;
+    let _ = std::fs::remove_file(dir.join(format!("{id}.pcue")));
+    Ok(())
+}
+
 /// Folders expand to their (non-recursive) media files; unsupported files are dropped.
 #[tauri::command]
 fn expand_media_paths(paths: Vec<String>) -> Vec<String> {
@@ -172,6 +346,14 @@ pub fn run() {
             set_keep_awake,
             file_exists,
             expand_media_paths,
+            load_session,
+            save_session,
+            read_text_file,
+            write_text_file,
+            list_library_playlists,
+            save_library_playlist,
+            load_library_playlist,
+            delete_library_playlist,
         ])
         .build(tauri::generate_context!())
         .expect("error while building PCue");
