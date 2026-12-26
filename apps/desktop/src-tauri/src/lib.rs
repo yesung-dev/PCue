@@ -1,5 +1,6 @@
 mod displays;
 mod keep_awake;
+mod shell;
 
 use keep_awake::KeepAwake;
 use pcue_engine::{EngineCommand, EngineConfig, EventSink, MpvEngine};
@@ -7,9 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
-struct AppState {
+pub(crate) struct AppState {
     engine: EngineSlot,
     keep_awake: KeepAwake,
+    opened: Mutex<Vec<String>>,
 }
 
 /// Async commands clone the engine out so no lock is held across an await.
@@ -27,7 +29,7 @@ impl EngineSlot {
     }
 }
 
-const MEDIA_EXTENSIONS: &[&str] = &[
+pub(crate) const MEDIA_EXTENSIONS: &[&str] = &[
     "mp3", "wav", "flac", "m4a", "aac", "ogg", "wma", "mp4", "mkv", "mov", "avi", "wmv", "webm",
     "m4v",
 ];
@@ -300,6 +302,16 @@ fn delete_library_playlist(id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Paths handed over by Explorer / a second launch, drained by the UI.
+#[tauri::command]
+fn take_opened_files(state: State<'_, AppState>) -> Vec<String> {
+    state
+        .opened
+        .lock()
+        .map(|mut queued| std::mem::take(&mut *queued))
+        .unwrap_or_default()
+}
+
 /// Folders expand to their (non-recursive) media files; unsupported files are dropped.
 #[tauri::command]
 fn expand_media_paths(paths: Vec<String>) -> Vec<String> {
@@ -330,13 +342,25 @@ fn expand_media_paths(paths: Vec<String>) -> Vec<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+
+    // Must be first: a second launch (Open with / PCue에 추가) hands paths to this instance.
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            shell::ingest_args(app, &args, Some(Path::new(&cwd)));
+            shell::focus_main(app);
+        }));
+    }
+
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(AppState {
             engine: EngineSlot(Mutex::new(None)),
             keep_awake: KeepAwake::new(),
+            opened: Mutex::new(Vec::new()),
         })
         .invoke_handler(tauri::generate_handler![
             engine_start,
@@ -345,6 +369,7 @@ pub fn run() {
             list_displays,
             set_keep_awake,
             file_exists,
+            take_opened_files,
             expand_media_paths,
             load_session,
             save_session,
@@ -355,6 +380,13 @@ pub fn run() {
             load_library_playlist,
             delete_library_playlist,
         ])
+        .setup(|app| {
+            shell::register();
+            let args: Vec<String> = std::env::args().collect();
+            let cwd = std::env::current_dir().ok();
+            shell::ingest_args(app.handle(), &args, cwd.as_deref());
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("error while building PCue");
 

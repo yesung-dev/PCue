@@ -9,6 +9,9 @@ export const listDisplays = () => invoke<DisplayInfo[]>("list_displays");
 export const setKeepAwake = (active: boolean) => invoke<void>("set_keep_awake", { active });
 export const fileExists = (path: string) => invoke<boolean>("file_exists", { path });
 export const expandMediaPaths = (paths: string[]) => invoke<string[]>("expand_media_paths", { paths });
+export const takeOpenedFiles = () => invoke<string[]>("take_opened_files");
+export const onOpenedFiles = (handler: () => void): Promise<UnlistenFn> =>
+  listen("opened-files", () => handler());
 export const loadSession = () => invoke<string | null>("load_session");
 export const saveSession = (data: string) => invoke<void>("save_session", { data });
 export const readTextFile = (path: string) => invoke<string>("read_text_file", { path });

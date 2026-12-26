@@ -43,6 +43,7 @@ import {
   sendCommand,
   setKeepAwake,
   startEngine,
+  takeOpenedFiles,
   writeTextFile,
   type LibraryEntry,
 } from "./engine";
@@ -242,6 +243,8 @@ export class Controller {
   private saveTimer: number | undefined;
   private lastSaved = "";
   private undoStack: UndoEntry[] = [];
+  private openedReady = false;
+  private ingestChain = Promise.resolve();
   /** Output display that was unplugged while showing; output comes back on when it returns. */
   private lostOutputId: string | null = null;
   private refreshingDisplays = false;
@@ -306,6 +309,8 @@ export class Controller {
     } catch (e) {
       this.set({ engine: "failed", status: String(e) });
     }
+    this.openedReady = true;
+    await this.ingestOpenedFiles();
   }
 
   dispose() {
@@ -732,6 +737,21 @@ export class Controller {
     });
     this.probeQueue.push(...added.map((i) => i.id));
     void this.runProbes();
+  }
+
+  /** Explorer / Open with: append to the current list and leave playback alone. */
+  ingestOpenedFiles() {
+    this.ingestChain = this.ingestChain.then(() => this.drainOpenedFiles()).catch(() => {});
+    return this.ingestChain;
+  }
+
+  private async drainOpenedFiles() {
+    if (!this.openedReady) return;
+    const paths = await takeOpenedFiles();
+    if (paths.length === 0) return;
+    const before = this.state.items.length;
+    await this.addPaths(paths);
+    if (this.state.items.length === before) this.set({ status: "추가할 미디어 파일이 없습니다" });
   }
 
   private async runProbes() {

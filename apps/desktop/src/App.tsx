@@ -21,6 +21,7 @@ import {
   trimText,
   type PlaylistItem,
 } from "@pcue/cue-core";
+import { onOpenedFiles } from "./engine";
 import { Controller, type State } from "./controller";
 import { Checkbox, CommitInput, Dropdown, G, Glyph, Slider, TextInput, Tooltip, tipAttrs as tip } from "./ui";
 import logo from "./assets/logo.png";
@@ -62,19 +63,34 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void ctl.init().finally(() => setTimeout(() => setSplash(false), 250));
-    const unlisten = getCurrentWebview().onDragDropEvent((e) => {
-      const p = e.payload;
-      if (p.type === "enter" || p.type === "over") ctl.setDropActive(true);
-      else if (p.type === "leave") ctl.setDropActive(false);
-      else if (p.type === "drop") {
-        ctl.setDropActive(false);
-        void ctl.addPaths(p.paths);
+    let disposed = false;
+    let unlistenDrop: (() => void) | undefined;
+    let unlistenOpen: (() => void) | undefined;
+    void (async () => {
+      unlistenOpen = await onOpenedFiles(() => {
+        if (!disposed) void ctl.ingestOpenedFiles();
+      });
+      unlistenDrop = await getCurrentWebview().onDragDropEvent((e) => {
+        const p = e.payload;
+        if (p.type === "enter" || p.type === "over") ctl.setDropActive(true);
+        else if (p.type === "leave") ctl.setDropActive(false);
+        else if (p.type === "drop") {
+          ctl.setDropActive(false);
+          void ctl.addPaths(p.paths);
+        }
+      });
+      if (disposed) {
+        unlistenOpen();
+        unlistenDrop();
+        return;
       }
-    });
+      await ctl.init();
+    })().finally(() => setTimeout(() => setSplash(false), 250));
     return () => {
+      disposed = true;
       ctl.dispose();
-      void unlisten.then((f) => f());
+      unlistenDrop?.();
+      unlistenOpen?.();
     };
   }, []);
 
