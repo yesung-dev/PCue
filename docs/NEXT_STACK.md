@@ -33,7 +33,7 @@ PCue/
     CUTOVER.md        # WPF → Tauri 전환 기록
     cutover.flag      # 릴리스 워크플로가 읽는 전환 플래그 (현재 next)
   PCue-web/           # 랜딩 페이지 (GitHub Pages)
-  .github/workflows/  # desktop-release.yml = 앱, desktop-ci.yml = main 빌드·캐시, release.yml = legacy, pages.yml = 웹
+  .github/workflows/  # desktop-release.yml = 앱, desktop-ci.yml = main·PR 빌드·캐시, release.yml = legacy, pages.yml = 웹
 ```
 
 ### 태그

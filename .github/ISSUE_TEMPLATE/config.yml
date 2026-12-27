@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 보안 취약점
+    url: https://github.com/yesung-dev/PCue/security/advisories/new
+    about: 보안 문제는 공개 이슈가 아니라 GitHub Security Advisory로 알려 주세요.
+  - name: 사용 안내
+    url: https://yesung-dev.github.io/PCue/
+    about: 설치와 자주 묻는 질문은 랜딩 페이지를 먼저 봐 주세요.

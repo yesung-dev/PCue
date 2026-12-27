@@ -1,12 +1,18 @@
 name: Desktop (Tauri) CI
 
-# Builds the app on main so broken builds show up before tagging, and saves the Rust
-# build cache that release tag runs restore (tag runs can only read caches from main).
+# Builds the app on main and on pull requests so broken builds show up before tagging,
+# and saves the Rust build cache that release tag runs restore (tag runs can only read caches from main).
 
 on:
   push:
     branches:
       - main
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "package-lock.json"
+      - ".github/workflows/desktop-ci.yml"
+  pull_request:
     paths:
       - "apps/**"
       - "packages/**"

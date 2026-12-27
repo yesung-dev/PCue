@@ -1,0 +1,47 @@
+name: 버그 신고
+description: 재생, 설치, 업데이트, 탐색기 연동 등 잘못된 동작을 알려 주세요.
+title: "[버그] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        보안 취약점은 공개 이슈가 아니라 [Security Advisory](https://github.com/yesung-dev/PCue/security/advisories/new)로 알려 주세요.
+  - type: input
+    id: version
+    attributes:
+      label: PCue 버전
+      placeholder: 예: 1.0.3
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 버전
+      placeholder: 예: Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 무엇이 문제인가요?
+      description: 기대한 동작과 실제 동작을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 재현 순서
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그나 추가 정보
+      description: 로그는 `%APPDATA%\PCue\logs\mpv.log`에 있습니다. 개인 파일 경로는 가려 주세요.
+    validations:
+      required: false

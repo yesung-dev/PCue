@@ -1,6 +1,13 @@
 # Downloads the official mpv Windows build into src-tauri/sidecars (bundled with the app).
+# Keep $Version in sync with THIRD_PARTY_NOTICES.md.
 param([string]$Version = "0.42.0")
 $ErrorActionPreference = "Stop"
+
+$notice = Join-Path $PSScriptRoot "..\..\..\THIRD_PARTY_NOTICES.md"
+if (-not (Test-Path $notice)) { throw "THIRD_PARTY_NOTICES.md not found" }
+if ((Get-Content $notice -Raw) -notmatch [regex]::Escape("mpv $Version")) {
+  throw "THIRD_PARTY_NOTICES.md does not mention mpv $Version"
+}
 
 $dest = Join-Path $PSScriptRoot "..\src-tauri\sidecars"
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
